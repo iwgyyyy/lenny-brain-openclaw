@@ -44,4 +44,12 @@ Skills are shared. Your setup is yours. Keeping them apart means you can update 
 - If TOOLS.md changes during a session, explicitly read it again to pick up updates.
 - In normal operation, it is re-read only when needed for the current task.
 
+## Web Extraction Tip (Anti-bot pages, e.g., WeChat Official Accounts)
+
+Use a mobile User-Agent with curl, then pipe HTML into local extractor:
+
+```bash
+curl -s -A 'Mozilla/5.0 (iPhone...)' 'URL' | python3 extract.py
+```
+
 Add whatever helps you do your job. This is your cheat sheet.
