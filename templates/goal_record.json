@@ -1,0 +1,15 @@
+{
+  "ts": "",
+  "goals": [
+    {
+      "goal_id": "goal_001",
+      "title": "Main thread title (one sentence)",
+      "description": "Specific description of this thread: what you want to achieve and why it matters",
+      "domains_involved": ["domain_id_1", "domain_id_2"],
+      "status": "active",
+      "milestones": [
+        "Milestone description"
+      ]
+    }
+  ]
+}

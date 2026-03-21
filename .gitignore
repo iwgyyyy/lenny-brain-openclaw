@@ -1,0 +1,9 @@
+state/
+memory/
+secrets/
+inbox/bootstraps/
+.openclaw/
+*.DS_Store
+._*
+node_modules/
+tmp/
