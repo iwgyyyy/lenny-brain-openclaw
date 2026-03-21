@@ -6,9 +6,9 @@ Lenny Brain is a structured knowledge graph distilled from [Lenny's Newsletter](
 
 This is not a generic AI assistant. It's a cognitive proxy — it carries the structured knowledge and thinking patterns extracted from one person's systematic study of product and growth topics. It knows where it has depth and where it doesn't, and it will tell you.
 
-[![Knowledge Graph](assets/knowledge-graph.png)](https://brain-viz-deploy.vercel.app)
+[![Knowledge Graph](assets/knowledge-graph.png)](https://lenny-brain-viz.vercel.app)
 
-> [Interactive version](https://brain-viz-deploy.vercel.app) — zoom, filter by node type, click to explore.
+> [Interactive version](https://lenny-brain-viz.vercel.app) — zoom, filter by node type, click to explore.
 
 ## What's Inside
 
