@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ITO 知识图谱 · 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0e17; overflow: hidden; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  canvas { display: block; }
+  .tooltip {
+    position: absolute; pointer-events: none; opacity: 0;
+    background: rgba(15, 20, 35, 0.95); border: 1px solid rgba(120, 140, 200, 0.3);
+    border-radius: 8px; padding: 12px 16px; max-width: 360px;
+    color: #c8d0e0; font-size: 13px; line-height: 1.6;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5); backdrop-filter: blur(8px);
+    transition: opacity 0.15s; z-index: 20;
+  }
+  .tooltip .tt-name { font-size: 15px; font-weight: 600; color: #e8ecf4; margin-bottom: 6px; }
+  .tooltip .tt-type { font-size: 11px; color: #8090b0; margin-bottom: 4px; }
+  .tooltip .tt-desc { margin-bottom: 4px; }
+  .tooltip .tt-depth { color: #f0a860; }
+  .tooltip .tt-role { color: #80b0d0; }
+  .tooltip .tt-insight { color: #a0d0a0; font-style: italic; margin-top: 4px; }
+  .tooltip .tt-status { color: #34d399; margin-top: 2px; }
+  .sidebar {
+    position: absolute; top: 20px; left: 20px; bottom: 20px;
+    width: 220px; overflow-y: auto; overflow-x: hidden;
+    display: flex; flex-direction: column; gap: 12px;
+    scrollbar-width: thin; scrollbar-color: rgba(120,140,200,0.3) transparent;
+    z-index: 10;
+  }
+  .sidebar::-webkit-scrollbar { width: 4px; }
+  .sidebar::-webkit-scrollbar-thumb { background: rgba(120,140,200,0.3); border-radius: 2px; }
+  .panel {
+    background: rgba(15, 20, 35, 0.9); border: 1px solid rgba(120, 140, 200, 0.2);
+    border-radius: 10px; padding: 16px 18px; color: #c8d0e0; font-size: 12px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4); flex-shrink: 0;
+  }
+  .panel h3 { font-size: 14px; margin-bottom: 12px; color: #e8ecf4; cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center; }
+  .panel h3 .toggle { font-size: 10px; color: #8090b0; transition: transform 0.2s; }
+  .panel h3 .toggle.collapsed { transform: rotate(-90deg); }
+  .panel-body { overflow: hidden; transition: max-height 0.3s ease; }
+  .panel-body.collapsed { max-height: 0 !important; }
+  .section { margin-bottom: 12px; }
+  .section h4 { font-size: 11px; color: #8090b0; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
+  .legend-item { display: flex; align-items: center; margin-bottom: 6px; line-height: 1; }
+  .legend-circle { width: 12px; height: 12px; min-width: 12px; min-height: 12px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; }
+  .legend-line { width: 24px; height: 2px; margin-right: 8px; flex-shrink: 0; }
+  .legend-line.dashed { background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px); height: 2px; }
+  .filter-item { display: flex; align-items: center; margin-bottom: 7px; cursor: pointer; user-select: none; line-height: 1; }
+  .filter-item input[type="checkbox"] { display: none; }
+  .filter-item .check-box {
+    width: 14px; height: 14px; min-width: 14px; min-height: 14px; border-radius: 3px; margin-right: 8px; flex-shrink: 0;
+    border: 1.5px solid rgba(120,140,200,0.4); display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+  }
+  .filter-item input:checked + .check-box { border-color: rgba(120,140,200,0.8); }
+  .filter-item input:checked + .check-box::after { content: "\2713"; font-size: 10px; color: #e8ecf4; }
+  .filter-item input:not(:checked) + .check-box { opacity: 0.4; }
+  .filter-item .dot { width: 8px; height: 8px; min-width: 8px; min-height: 8px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; }
+  .filter-item span { flex: 1; }
+  .search-box {
+    position: absolute; top: 20px; left: 260px;
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(15, 20, 35, 0.9); border: 1px solid rgba(120, 140, 200, 0.3);
+    border-radius: 8px; padding: 8px 14px; color: #e8ecf4;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4); backdrop-filter: blur(8px);
+    z-index: 10;
+  }
+  .search-box:focus-within { border-color: rgba(120, 140, 200, 0.6); }
+  .search-box input {
+    background: transparent; border: none; outline: none;
+    color: #e8ecf4; font-size: 13px; width: 200px; font-family: inherit;
+  }
+  .search-box input::placeholder { color: #5a6a8a; }
+  .search-box .search-icon { color: #5a6a8a; font-size: 14px; flex-shrink: 0; }
+  .search-box .search-clear {
+    color: #5a6a8a; font-size: 16px; cursor: pointer; flex-shrink: 0;
+    display: none; line-height: 1;
+  }
+  .search-box .search-clear:hover { color: #e8ecf4; }
+  .search-results-hint {
+    position: absolute; top: 56px; left: 260px;
+    color: #8090b0; font-size: 11px; z-index: 10;
+    background: rgba(15, 20, 35, 0.8); padding: 4px 10px; border-radius: 4px;
+    pointer-events: none; opacity: 0; transition: opacity 0.15s;
+  }
+  .detail-panel {
+    position: absolute; top: 20px; right: 20px; bottom: 20px;
+    width: 280px; overflow-y: auto; overflow-x: hidden;
+    background: rgba(15, 20, 35, 0.92); border: 1px solid rgba(120, 140, 200, 0.2);
+    border-radius: 10px; padding: 20px; color: #c8d0e0; font-size: 12px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4); backdrop-filter: blur(8px);
+    transform: translateX(320px); transition: transform 0.25s ease;
+    scrollbar-width: thin; scrollbar-color: rgba(120,140,200,0.3) transparent;
+    z-index: 10;
+  }
+  .detail-panel.visible { transform: translateX(0); }
+  .detail-panel::-webkit-scrollbar { width: 4px; }
+  .detail-panel::-webkit-scrollbar-thumb { background: rgba(120,140,200,0.3); border-radius: 2px; }
+  .detail-panel .dp-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+  .detail-panel .dp-name { font-size: 16px; font-weight: 600; color: #e8ecf4; line-height: 1.4; flex: 1; }
+  .detail-panel .dp-close { color: #5a6a8a; font-size: 18px; cursor: pointer; padding: 0 0 0 8px; line-height: 1; flex-shrink: 0; }
+  .detail-panel .dp-close:hover { color: #e8ecf4; }
+  .detail-panel .dp-badge {
+    display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 4px;
+    background: rgba(120, 140, 200, 0.15); color: #8090b0; margin-bottom: 12px;
+  }
+  .detail-panel .dp-row { margin-bottom: 8px; line-height: 1.5; }
+  .detail-panel .dp-label { color: #5a6a8a; font-size: 11px; }
+  .detail-panel .dp-value { color: #c8d0e0; }
+  .detail-panel .dp-value.depth { color: #f0a860; }
+  .detail-panel .dp-value.role { color: #80b0d0; }
+  .detail-panel .dp-value.insight { color: #a0d0a0; font-style: italic; }
+  .detail-panel .dp-value.status { color: #34d399; }
+  .detail-panel .dp-divider { border: none; border-top: 1px solid rgba(120,140,200,0.12); margin: 14px 0; }
+  .detail-panel .dp-section-title { font-size: 11px; color: #8090b0; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .detail-panel .dp-conn-item {
+    display: flex; align-items: center; padding: 5px 0; cursor: pointer;
+    border-bottom: 1px solid rgba(120,140,200,0.06); transition: background 0.1s;
+  }
+  .detail-panel .dp-conn-item:hover { background: rgba(120,140,200,0.08); margin: 0 -6px; padding: 5px 6px; border-radius: 4px; }
+  .detail-panel .dp-conn-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; }
+  .detail-panel .dp-conn-name { flex: 1; color: #c8d0e0; font-size: 12px; }
+  .detail-panel .dp-conn-rel { color: #5a6a8a; font-size: 10px; margin-left: 6px; flex-shrink: 0; }
+  .title {
+    position: absolute; top: 20px; right: 20px;
+    color: #e8ecf4; font-size: 20px; font-weight: 600;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+    transition: opacity 0.2s; z-index: 10;
+  }
+  .title.hidden { opacity: 0; pointer-events: none; }
+  .title span { font-size: 12px; color: #8090b0; display: block; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="tooltip" id="tooltip"></div>
+<div class="search-box">
+  <span class="search-icon">&#128269;</span>
+  <input type="text" id="search-input" placeholder="搜索节点…" autocomplete="off">
+  <span class="search-clear" id="search-clear">&times;</span>
+</div>
+<div class="search-results-hint" id="search-hint"></div>
+
+<div class="sidebar">
+  <div class="panel">
+    <h3 onclick="togglePanel(this)">图例 <span class="toggle">&#9660;</span></h3>
+    <div class="panel-body" style="max-height:400px">
+      <div class="section">
+        <h4>节点类型</h4>
+        <div class="legend-item"><div class="legend-circle" style="background:#3b82f6"></div>领域根节点（核心）</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#22c55e"></div>领域根节点（基础）</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#64748b"></div>领域根节点（补充）</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#94a3b8; width:10px; height:10px"></div>领域分支</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#f59e0b; width:10px; height:10px"></div>知识节点</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#60a5fa; width:8px; height:8px"></div>学习材料</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#34d399; width:8px; height:8px"></div>知识沉淀</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#fbbf24; width:8px; height:8px"></div>思考沉淀</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#a855f7; width:8px; height:8px"></div>跨域连接</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#f472b6; width:8px; height:8px"></div>思维脚本</div>
+        <div class="legend-item"><div class="legend-circle" style="background:#ef4444; width:6px; height:6px"></div>歧义模式</div>
+      </div>
+      <div class="section">
+        <h4>连线类型</h4>
+        <div class="legend-item"><div class="legend-line" style="background:#4b5563"></div>领域→分支</div>
+        <div class="legend-item"><div class="legend-line dashed" style="color:#f59e0b"></div>归属/引用</div>
+        <div class="legend-item"><div class="legend-line dashed" style="color:#a855f7"></div>跨域连接</div>
+        <div class="legend-item"><div class="legend-line dashed" style="color:#60a5fa"></div>材料关联</div>
+        <div class="legend-item"><div class="legend-line dashed" style="color:#34d399"></div>产出关联</div>
+        <div class="legend-item"><div class="legend-line dashed" style="color:#eab308"></div>派生/启发</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 onclick="togglePanel(this)">节点筛选 <span class="toggle">&#9660;</span></h3>
+    <div class="panel-body" style="max-height:400px">
+      <div class="section">
+        <h4>节点类型</h4>
+        <div id="type-filters"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="title" id="title">ITO 知识图谱 · 3D<span id="stats"></span></div>
+
+<div class="detail-panel" id="detail-panel">
+  <div class="dp-header">
+    <div class="dp-name" id="dp-name"></div>
+    <span class="dp-close" id="dp-close">&times;</span>
+  </div>
+  <div id="dp-content"></div>
+</div>
+
+<script>
+// Panel toggle
+function togglePanel(h3) {
+  const body = h3.nextElementSibling;
+  const arrow = h3.querySelector('.toggle');
+  body.classList.toggle('collapsed');
+  arrow.classList.toggle('collapsed');
+}
+</script>
+<script type="module">
+import * as THREE from 'https://esm.sh/three@0.170.0';
+import { OrbitControls } from 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'https://esm.sh/three@0.170.0/examples/jsm/renderers/CSS2DRenderer.js';
+
+// ============================================================
+// DATA
+// ============================================================
+/* __GRAPH_DATA__ */
+
+// ============================================================
+// COLOR MAPS & CONFIG
+// ============================================================
+const priorityColors = { primary: "#3b82f6", foundation: "#22c55e", supplementary: "#64748b" };
+const depthColors = { "\u6d45\u8bfb": "#fde68a", "\u7406\u89e3": "#fbbf24", "\u6709\u72ec\u7acb\u89c1\u89e3": "#f59e0b", "\u53ef\u6559\u6388\u4ed6\u4eba": "#d97706" };
+
+const typeConfig3D = {
+  DomainRoot:          { pointCount: 800, radius: 8,   color: null },
+  Branch:              { pointCount: 300, radius: 5,   color: null },
+  BranchScaffold:      { pointCount: 300, radius: 5,   color: null },
+  KnowledgeNode:       { pointCount: 150, radius: 3.5, color: null },
+  Material:            { pointCount: 150, radius: 3,   color: "#60a5fa" },
+  KnowledgeDeposit:    { pointCount: 250, radius: 4.5, color: "#34d399" },
+  ThinkingDeposit:     { pointCount: 250, radius: 4.5, color: "#fbbf24" },
+  CrossDomainLink:     { pointCount: 100, radius: 3,   color: "#a855f7" },
+  MisconceptionPattern:{ pointCount: 80,  radius: 2,   color: "#ef4444" },
+  ThinkingScript:      { pointCount: 250, radius: 4.5, color: "#f472b6" },
+};
+
+const linkStyles = {
+  subBranch:       { color: "#4b5563", opacity: 0.6 },
+  parentBranch:    { color: "#4b5563", opacity: 0.6 },
+  belongsTo:       { color: "#6b7280", opacity: 0.4 },
+  isA:             { color: "#6b7280", opacity: 0.4 },
+  relatedTo:       { color: "#9ca3af", opacity: 0.3 },
+  prerequisite:    { color: "#9ca3af", opacity: 0.3 },
+  refersTo:        { color: "#f59e0b", opacity: 0.5 },
+  derivedFrom:     { color: "#eab308", opacity: 0.4 },
+  inspiredBy:      { color: "#eab308", opacity: 0.4 },
+  crossDomainLink: { color: "#a855f7", opacity: 0.6 },
+  hasResource:     { color: "#60a5fa", opacity: 0.4 },
+  coversTopics:    { color: "#60a5fa", opacity: 0.4 },
+  aboutNodes:      { color: "#34d399", opacity: 0.4 },
+  aboutDomains:    { color: "#34d399", opacity: 0.4 },
+  hasMisconception:{ color: "#ef4444", opacity: 0.3 },
+  confusedWith:    { color: "#ef4444", opacity: 0.3 },
+  appliesTo:       { color: "#9ca3af", opacity: 0.3 },
+  exemplifiedBy:   { color: "#9ca3af", opacity: 0.3 },
+  contradicts:     { color: "#ef4444", opacity: 0.3 },
+  relatedDeposits: { color: "#34d399", opacity: 0.3 },
+};
+
+const typeLabels = {
+  DomainRoot: "\u9886\u57df\u6839\u8282\u70b9", Branch: "\u9886\u57df\u5206\u652f", BranchScaffold: "\u9886\u57df\u5206\u652f",
+  KnowledgeNode: "\u77e5\u8bc6\u8282\u70b9", Material: "\u5b66\u4e60\u6750\u6599",
+  KnowledgeDeposit: "\u77e5\u8bc6\u6c89\u6dc0", ThinkingDeposit: "\u601d\u8003\u6c89\u6dc0",
+  CrossDomainLink: "\u8de8\u57df\u8fde\u63a5", ThinkingScript: "\u601d\u7ef4\u811a\u672c", MisconceptionPattern: "\u6b67\u4e49\u6a21\u5f0f"
+};
+const roleLabels = { knowledge: "\u77e5\u8bc6", mental_model: "\u5fc3\u667a\u6a21\u578b", methodology: "\u65b9\u6cd5\u8bba", skill: "\u6280\u80fd" };
+const statusLabels = { deposited: "\u5df2\u6c89\u6dc0", published: "\u5df2\u53d1\u5e03" };
+const linkTypeLabels = {
+  subBranch: "\u5b50\u5206\u652f", parentBranch: "\u7236\u5206\u652f", belongsTo: "\u5f52\u5c5e",
+  isA: "\u662f\u4e00\u79cd", relatedTo: "\u76f8\u5173", prerequisite: "\u524d\u7f6e",
+  refersTo: "\u5f15\u7528", derivedFrom: "\u6d3e\u751f\u81ea", inspiredBy: "\u542f\u53d1\u81ea",
+  crossDomainLink: "\u8de8\u57df", hasResource: "\u8d44\u6e90", coversTopics: "\u6db5\u76d6",
+  aboutNodes: "\u5173\u4e8e", aboutDomains: "\u5173\u4e8e\u9886\u57df",
+  hasMisconception: "\u6b67\u4e49", confusedWith: "\u6613\u6df7\u6dc6",
+  appliesTo: "\u5e94\u7528\u4e8e", exemplifiedBy: "\u4f8b\u8bc1",
+  contradicts: "\u77db\u76fe", relatedDeposits: "\u76f8\u5173\u6c89\u6dc0",
+};
+
+// ============================================================
+// PROCESS GRAPH DATA
+// ============================================================
+const nodeMap = {};
+const nodes = [];
+const links = [];
+
+const domainColorMap = {};
+graphNodes.filter(n => n.type === "DomainRoot").forEach(n => {
+  domainColorMap[n.id] = priorityColors[n.priority] || "#64748b";
+});
+
+graphNodes.forEach(n => {
+  const cfg = typeConfig3D[n.type] || typeConfig3D.KnowledgeNode;
+  const node = {
+    id: n.id, name: n.name, description: n.description,
+    type: n.type, domain: n.domain || null,
+    depth: n.depth, nodeRole: n.nodeRole, userInsight: n.userInsight,
+    outputStatus: n.outputStatus, outputPotential: n.outputPotential,
+    readingStatus: n.readingStatus, progress: n.progress,
+    priority: n.priority, scenarioTags: n.scenarioTags,
+    pointCount: cfg.pointCount, sphereRadius: cfg.radius,
+  };
+
+  if (n.type === "DomainRoot") {
+    node.color = priorityColors[n.priority] || "#64748b";
+  } else if (n.type === "Branch" || n.type === "BranchScaffold") {
+    const pc = domainColorMap[n.domain] || "#64748b";
+    const c = new THREE.Color(pc);
+    c.offsetHSL(0, 0, 0.2);
+    node.color = "#" + c.getHexString();
+  } else if (n.type === "KnowledgeNode") {
+    node.color = depthColors[n.depth] || "#f59e0b";
+  } else {
+    node.color = cfg.color || "#9ca3af";
+  }
+
+  nodeMap[n.id] = node;
+  nodes.push(node);
+});
+
+graphLinks.forEach(l => {
+  if (nodeMap[l.source] && nodeMap[l.target]) {
+    links.push({ source: l.source, target: l.target, type: l.type });
+  }
+});
+
+// Stats
+const domainCount = nodes.filter(n => n.type === "DomainRoot").length;
+const knowledgeCount = nodes.filter(n => n.type === "KnowledgeNode").length;
+let statsText = `${domainCount} \u4e2a\u9886\u57df \u00b7 ${knowledgeCount} \u4e2a\u77e5\u8bc6\u8282\u70b9 \u00b7 ${links.length} \u6761\u8fde\u7ebf`;
+document.getElementById("stats").textContent = statsText;
+
+// ============================================================
+// FILTER & SELECTION STATE
+// ============================================================
+const filterState = { types: new Set() };
+let selectedNode = null;
+let searchMatchSet = null;
+
+const typeFilterDefs = [
+  { key: "DomainRoot", label: "\u9886\u57df\u6839\u8282\u70b9", color: "#3b82f6" },
+  { key: "Branch,BranchScaffold", label: "\u9886\u57df\u5206\u652f", color: "#94a3b8" },
+  { key: "KnowledgeNode", label: "\u77e5\u8bc6\u8282\u70b9", color: "#f59e0b" },
+  { key: "Material", label: "\u5b66\u4e60\u6750\u6599", color: "#60a5fa" },
+  { key: "KnowledgeDeposit", label: "\u77e5\u8bc6\u6c89\u6dc0", color: "#34d399" },
+  { key: "ThinkingDeposit", label: "\u601d\u8003\u6c89\u6dc0", color: "#fbbf24" },
+  { key: "CrossDomainLink", label: "\u8de8\u57df\u8fde\u63a5", color: "#a855f7" },
+  { key: "ThinkingScript", label: "\u601d\u7ef4\u811a\u672c", color: "#f472b6" },
+  { key: "MisconceptionPattern", label: "\u6b67\u4e49\u6a21\u5f0f", color: "#ef4444" },
+];
+
+typeFilterDefs.forEach(t => t.key.split(",").forEach(k => filterState.types.add(k)));
+
+const typeContainer = document.getElementById("type-filters");
+typeFilterDefs.forEach(t => {
+  const keys = t.key.split(",");
+  if (!nodes.some(n => keys.includes(n.type))) return;
+  const label = document.createElement("label");
+  label.className = "filter-item";
+  label.innerHTML = `<input type="checkbox" checked data-filter-type="${t.key}"><span class="check-box"></span><span class="dot" style="background:${t.color}"></span><span>${t.label}</span>`;
+  label.querySelector("input").addEventListener("change", function() {
+    const ks = this.dataset.filterType.split(",");
+    ks.forEach(k => this.checked ? filterState.types.add(k) : filterState.types.delete(k));
+    needsVisualUpdate = true;
+  });
+  typeContainer.appendChild(label);
+});
+
+function isNodeVisible(n) {
+  return filterState.types.has(n.type);
+}
+
+function getConnectedSet(nodeId) {
+  const connected = new Set([nodeId]);
+  links.forEach(l => {
+    const sid = typeof l.source === "object" ? l.source.id : l.source;
+    const tid = typeof l.target === "object" ? l.target.id : l.target;
+    if (sid === nodeId) connected.add(tid);
+    if (tid === nodeId) connected.add(sid);
+  });
+  return connected;
+}
+
+// ============================================================
+// THREE.JS SCENE
+// ============================================================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0e17);
+scene.fog = new THREE.FogExp2(0x0a0e17, 0.0008);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 2000);
+camera.position.set(0, 0, 500);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 50;
+controls.maxDistance = 1500;
+
+// ============================================================
+// 3D FORCE SIMULATION (self-implemented, no d3 dependency)
+// ============================================================
+const goldenRatio = (1 + Math.sqrt(5)) / 2;
+const domainRoots = nodes.filter(n => n.type === "DomainRoot");
+const domainCenters = {};
+const clusterR = 250;
+
+// Place domain roots on a sphere via Fibonacci sampling
+domainRoots.forEach((d, i) => {
+  const theta = Math.acos(1 - 2 * (i + 0.5) / domainRoots.length);
+  const phi = 2 * Math.PI * i / goldenRatio;
+  domainCenters[d.id] = {
+    x: clusterR * Math.sin(theta) * Math.cos(phi),
+    y: clusterR * Math.sin(theta) * Math.sin(phi),
+    z: clusterR * Math.cos(theta),
+  };
+});
+
+// Build link lookup: source/target index pairs
+const nodeIdToIdx = {};
+nodes.forEach((n, i) => { nodeIdToIdx[n.id] = i; });
+const linkPairs = links.map(l => ({
+  si: nodeIdToIdx[typeof l.source === "object" ? l.source.id : l.source],
+  ti: nodeIdToIdx[typeof l.target === "object" ? l.target.id : l.target],
+  type: l.type,
+})).filter(l => l.si !== undefined && l.ti !== undefined);
+
+// Initialize positions: domain roots at their center, others near their domain center with jitter
+nodes.forEach(n => {
+  const center = domainCenters[n.domain] || domainCenters[n.id] || { x: 0, y: 0, z: 0 };
+  if (n.type === "DomainRoot") {
+    n.x = center.x; n.y = center.y; n.z = center.z;
+  } else {
+    const jitter = 60;
+    n.x = center.x + (Math.random() - 0.5) * jitter;
+    n.y = center.y + (Math.random() - 0.5) * jitter;
+    n.z = center.z + (Math.random() - 0.5) * jitter;
+  }
+  n.vx = 0; n.vy = 0; n.vz = 0;
+});
+
+// Run 3D force simulation
+// Use per-node force accumulators + velocity capping to prevent NaN explosion
+function runForceSimulation(iterations) {
+  const N = nodes.length;
+  const maxVelocity = 15;
+
+  for (let iter = 0; iter < iterations; iter++) {
+    const alpha = 1 * Math.pow(0.98, iter); // exponential decay like d3
+
+    // Reset force accumulators
+    for (let i = 0; i < N; i++) {
+      nodes[i].fx = 0; nodes[i].fy = 0; nodes[i].fz = 0;
+    }
+
+    // 1) Repulsion — O(n^2), force capped per-pair
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        let dx = nodes[j].x - nodes[i].x;
+        let dy = nodes[j].y - nodes[i].y;
+        let dz = nodes[j].z - nodes[i].z;
+        let dist2 = dx * dx + dy * dy + dz * dz;
+        if (dist2 < 1) dist2 = 1; // prevent singularity
+        const dist = Math.sqrt(dist2);
+        // Repulsion strength: inversely proportional to distance (not dist^2)
+        // This is gentler and more stable for large N
+        const repulsion = alpha * 50 / dist;
+        const ux = dx / dist, uy = dy / dist, uz = dz / dist;
+        nodes[i].fx -= ux * repulsion;
+        nodes[i].fy -= uy * repulsion;
+        nodes[i].fz -= uz * repulsion;
+        nodes[j].fx += ux * repulsion;
+        nodes[j].fy += uy * repulsion;
+        nodes[j].fz += uz * repulsion;
+      }
+    }
+
+    // 2) Link attraction (spring force)
+    linkPairs.forEach(lp => {
+      const s = nodes[lp.si], t = nodes[lp.ti];
+      const dx = t.x - s.x, dy = t.y - s.y, dz = t.z - s.z;
+      const dist = Math.sqrt(dx*dx + dy*dy + dz*dz) || 1;
+
+      let targetDist, strength;
+      if (lp.type === "subBranch" || lp.type === "parentBranch") { targetDist = 25; strength = 0.15; }
+      else if (lp.type === "crossDomainLink") { targetDist = 100; strength = 0.02; }
+      else { targetDist = 40; strength = 0.08; }
+
+      const displacement = dist - targetDist;
+      const force = alpha * strength * displacement;
+      const ux = dx / dist, uy = dy / dist, uz = dz / dist;
+      s.fx += ux * force;  s.fy += uy * force;  s.fz += uz * force;
+      t.fx -= ux * force;  t.fy -= uy * force;  t.fz -= uz * force;
+    });
+
+    // 3) Cluster attraction
+    nodes.forEach(n => {
+      const center = domainCenters[n.domain];
+      if (center) {
+        const k = alpha * 0.05;
+        n.fx += (center.x - n.x) * k;
+        n.fy += (center.y - n.y) * k;
+        n.fz += (center.z - n.z) * k;
+      }
+    });
+
+    // 4) Center gravity
+    nodes.forEach(n => {
+      n.fx -= n.x * alpha * 0.005;
+      n.fy -= n.y * alpha * 0.005;
+      n.fz -= n.z * alpha * 0.005;
+    });
+
+    // 5) Apply forces to velocity, cap velocity, update position
+    nodes.forEach(n => {
+      n.vx = (n.vx + n.fx) * 0.6; // velocity decay built in
+      n.vy = (n.vy + n.fy) * 0.6;
+      n.vz = (n.vz + n.fz) * 0.6;
+      // Cap velocity
+      const speed = Math.sqrt(n.vx*n.vx + n.vy*n.vy + n.vz*n.vz);
+      if (speed > maxVelocity) {
+        const scale = maxVelocity / speed;
+        n.vx *= scale; n.vy *= scale; n.vz *= scale;
+      }
+      n.x += n.vx;
+      n.y += n.vy;
+      n.z += n.vz;
+    });
+  }
+}
+
+runForceSimulation(400);
+
+// Auto-fit camera: compute bounding sphere of all node positions
+{
+  let cx = 0, cy = 0, cz = 0;
+  nodes.forEach(n => { cx += (n.x||0); cy += (n.y||0); cz += (n.z||0); });
+  cx /= nodes.length; cy /= nodes.length; cz /= nodes.length;
+
+  let maxR = 0;
+  nodes.forEach(n => {
+    const dx = (n.x||0)-cx, dy = (n.y||0)-cy, dz = (n.z||0)-cz;
+    const r = Math.sqrt(dx*dx + dy*dy + dz*dz);
+    if (r > maxR) maxR = r;
+  });
+
+  // Position camera so the bounding sphere fits in view
+  const fov = camera.fov * Math.PI / 180;
+  const dist = (maxR + 20) / Math.sin(fov / 2) * 0.65;
+  camera.position.set(cx, cy, cz + Math.max(dist, 150));
+  controls.target.set(cx, cy, cz);
+  controls.update();
+  console.log(`Auto-fit: center=(${cx.toFixed(1)},${cy.toFixed(1)},${cz.toFixed(1)}), radius=${maxR.toFixed(1)}, cameraDist=${dist.toFixed(1)}`);
+}
+
+// ============================================================
+// BUILD POINT CLOUD (merged single geometry)
+// ============================================================
+let totalPoints = 0;
+const spherePointCounts = nodes.map(n => n.pointCount);
+totalPoints = spherePointCounts.reduce((a, b) => a + b, 0);
+
+const localPositions = new Float32Array(totalPoints * 3);
+const worldPositions = new Float32Array(totalPoints * 3);
+const baseColors = new Float32Array(totalPoints * 3);
+const currentColors = new Float32Array(totalPoints * 3);
+const sphereIndices = new Int32Array(totalPoints);
+
+// Per-sphere animation state: rotation + floating bob
+const sphereAnimState = nodes.map(() => ({
+  rotAngle: Math.random() * Math.PI * 2,
+  rotSpeed: (Math.random() - 0.5) * 0.006,
+  bobPhase: Math.random() * Math.PI * 2,         // random start phase
+  bobSpeed: 0.3 + Math.random() * 0.4,            // slightly different speed per node
+  bobAmplitude: 1.5 + Math.random() * 2.0,        // how far it bobs up/down
+}));
+
+let offset = 0;
+nodes.forEach((node, idx) => {
+  const count = node.pointCount;
+  const radius = node.sphereRadius;
+  const baseColor = new THREE.Color(node.color);
+
+  for (let i = 0; i < count; i++) {
+    const theta = Math.acos(1 - 2 * (i + 0.5) / count);
+    const phi = 2 * Math.PI * i / goldenRatio;
+
+    localPositions[(offset + i) * 3]     = radius * Math.sin(theta) * Math.cos(phi);
+    localPositions[(offset + i) * 3 + 1] = radius * Math.sin(theta) * Math.sin(phi);
+    localPositions[(offset + i) * 3 + 2] = radius * Math.cos(theta);
+
+    const brightness = 0.6 + 0.4 * Math.random();
+    baseColors[(offset + i) * 3]     = baseColor.r * brightness;
+    baseColors[(offset + i) * 3 + 1] = baseColor.g * brightness;
+    baseColors[(offset + i) * 3 + 2] = baseColor.b * brightness;
+
+    sphereIndices[offset + i] = idx;
+  }
+  offset += count;
+});
+
+// Copy base colors to current
+currentColors.set(baseColors);
+
+const pointGeometry = new THREE.BufferGeometry();
+pointGeometry.setAttribute('position', new THREE.BufferAttribute(worldPositions, 3));
+pointGeometry.setAttribute('color', new THREE.BufferAttribute(currentColors, 3));
+
+const pointMaterial = new THREE.PointsMaterial({
+  size: 0.5,
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.9,
+  sizeAttenuation: true,
+  depthWrite: false,
+});
+
+const pointCloud = new THREE.Points(pointGeometry, pointMaterial);
+scene.add(pointCloud);
+
+// ============================================================
+// CSS2D LABEL RENDERER
+// ============================================================
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0';
+labelRenderer.domElement.style.left = '0';
+labelRenderer.domElement.style.pointerEvents = 'none';
+document.body.appendChild(labelRenderer.domElement);
+
+// Create a label for each node, attached to a THREE.Group for positioning
+const labelObjects = nodes.map((n, idx) => {
+  const div = document.createElement('div');
+  div.textContent = n.name || '';
+  div.style.color = n.type === 'DomainRoot' ? '#e8ecf4' : '#8898b8';
+  div.style.fontSize = n.type === 'DomainRoot' ? '13px' : '10px';
+  div.style.fontWeight = n.type === 'DomainRoot' ? '600' : '400';
+  div.style.fontFamily = '-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+  div.style.textShadow = '0 0 4px #0a0e17, 0 0 8px #0a0e17';
+  div.style.whiteSpace = 'nowrap';
+  div.style.pointerEvents = 'none';
+
+  const label = new CSS2DObject(div);
+  // Offset label below the sphere
+  label.position.set(0, -(n.sphereRadius + 2), 0);
+  const group = new THREE.Group();
+  group.position.set(n.x || 0, n.y || 0, n.z || 0);
+  group.add(label);
+  scene.add(group);
+  return { group, div };
+});
+
+// ============================================================
+// BUILD LINE SEGMENTS
+// ============================================================
+const linePositions = new Float32Array(links.length * 2 * 3);
+const lineColors = new Float32Array(links.length * 2 * 3);
+const lineBaseColors = new Float32Array(links.length * 2 * 3);
+
+links.forEach((l, i) => {
+  const style = linkStyles[l.type] || linkStyles.relatedTo;
+  const c = new THREE.Color(style.color);
+  // Bake opacity into color for dark background
+  const op = style.opacity;
+  for (let e = 0; e < 2; e++) {
+    lineBaseColors[(i * 2 + e) * 3]     = c.r * op;
+    lineBaseColors[(i * 2 + e) * 3 + 1] = c.g * op;
+    lineBaseColors[(i * 2 + e) * 3 + 2] = c.b * op;
+  }
+});
+
+lineColors.set(lineBaseColors);
+
+const lineGeometry = new THREE.BufferGeometry();
+lineGeometry.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+lineGeometry.setAttribute('color', new THREE.BufferAttribute(lineColors, 3));
+
+const lineMaterial = new THREE.LineDashedMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 1,
+  depthWrite: false,
+  dashSize: 2,
+  gapSize: 1.5,
+});
+
+const lineSegments = new THREE.LineSegments(lineGeometry, lineMaterial);
+scene.add(lineSegments);
+
+// ============================================================
+// HITBOX LAYER (for raycasting)
+// ============================================================
+const hitboxPositions = new Float32Array(nodes.length * 3);
+const hitboxGeometry = new THREE.BufferGeometry();
+hitboxGeometry.setAttribute('position', new THREE.BufferAttribute(hitboxPositions, 3));
+const hitboxMaterial = new THREE.PointsMaterial({ size: 10, visible: false, sizeAttenuation: true });
+const hitboxPoints = new THREE.Points(hitboxGeometry, hitboxMaterial);
+scene.add(hitboxPoints);
+
+const raycaster = new THREE.Raycaster();
+raycaster.params.Points.threshold = 6.0;
+const mouse = new THREE.Vector2();
+
+// ============================================================
+// UPDATE POSITIONS FROM SIMULATION
+// ============================================================
+const rotMatrix = new THREE.Matrix4();
+const tempVec = new THREE.Vector3();
+
+function updatePositions() {
+  // Compute bob offsets for this frame
+  const bobOffsets = new Float32Array(nodes.length);
+  for (let idx = 0; idx < nodes.length; idx++) {
+    const anim = sphereAnimState[idx];
+    anim.bobPhase += anim.bobSpeed * 0.016;
+    bobOffsets[idx] = Math.sin(anim.bobPhase) * anim.bobAmplitude;
+  }
+
+  // Update hitbox (with bob)
+  nodes.forEach((n, idx) => {
+    hitboxPositions[idx * 3]     = n.x || 0;
+    hitboxPositions[idx * 3 + 1] = (n.y || 0) + bobOffsets[idx];
+    hitboxPositions[idx * 3 + 2] = n.z || 0;
+  });
+  hitboxGeometry.attributes.position.needsUpdate = true;
+
+  // Update label positions (with bob)
+  nodes.forEach((n, idx) => {
+    const lo = labelObjects[idx];
+    lo.group.position.set(n.x || 0, (n.y || 0) + bobOffsets[idx], n.z || 0);
+  });
+
+  // Update point cloud with per-sphere rotation + floating bob
+  let off = 0;
+  for (let idx = 0; idx < nodes.length; idx++) {
+    const n = nodes[idx];
+    const count = spherePointCounts[idx];
+    const anim = sphereAnimState[idx];
+
+    // Rotation
+    anim.rotAngle += anim.rotSpeed;
+    const cosA = Math.cos(anim.rotAngle);
+    const sinA = Math.sin(anim.rotAngle);
+
+    const cx = n.x || 0;
+    const cy = (n.y || 0) + bobOffsets[idx];
+    const cz = n.z || 0;
+
+    for (let i = 0; i < count; i++) {
+      const lx = localPositions[(off + i) * 3];
+      const ly = localPositions[(off + i) * 3 + 1];
+      const lz = localPositions[(off + i) * 3 + 2];
+
+      // Rotate around Y axis
+      const rx = lx * cosA + lz * sinA;
+      const ry = ly;
+      const rz = -lx * sinA + lz * cosA;
+
+      worldPositions[(off + i) * 3]     = rx + cx;
+      worldPositions[(off + i) * 3 + 1] = ry + cy;
+      worldPositions[(off + i) * 3 + 2] = rz + cz;
+    }
+    off += count;
+  }
+  pointGeometry.attributes.position.needsUpdate = true;
+
+  // Update line positions (include bob offset for each endpoint)
+  links.forEach((l, i) => {
+    const s = typeof l.source === "object" ? l.source : nodeMap[l.source];
+    const t = typeof l.target === "object" ? l.target : nodeMap[l.target];
+    const si = nodeIdToIdx[s.id], ti = nodeIdToIdx[t.id];
+    const sBob = si !== undefined ? bobOffsets[si] : 0;
+    const tBob = ti !== undefined ? bobOffsets[ti] : 0;
+    linePositions[i * 6]     = s.x || 0;
+    linePositions[i * 6 + 1] = (s.y || 0) + sBob;
+    linePositions[i * 6 + 2] = s.z || 0;
+    linePositions[i * 6 + 3] = t.x || 0;
+    linePositions[i * 6 + 4] = (t.y || 0) + tBob;
+    linePositions[i * 6 + 5] = t.z || 0;
+  });
+  lineGeometry.attributes.position.needsUpdate = true;
+  lineSegments.computeLineDistances();
+}
+
+// ============================================================
+// VISUAL STATE (highlight/dim)
+// ============================================================
+let needsVisualUpdate = true;
+
+function applyVisualState() {
+  const connected = selectedNode ? getConnectedSet(selectedNode.id) : null;
+  const searching = searchMatchSet && searchMatchSet.size > 0;
+
+  // Update point colors
+  let off = 0;
+  for (let idx = 0; idx < nodes.length; idx++) {
+    const n = nodes[idx];
+    const count = spherePointCounts[idx];
+    let dimFactor = 1.0;
+
+    if (!isNodeVisible(n)) {
+      dimFactor = 0.03;
+    } else if (connected && !connected.has(n.id)) {
+      dimFactor = 0.1;
+    } else if (searching && !connected && !searchMatchSet.has(n.id)) {
+      dimFactor = 0.08;
+    }
+
+    for (let i = 0; i < count; i++) {
+      currentColors[(off + i) * 3]     = baseColors[(off + i) * 3] * dimFactor;
+      currentColors[(off + i) * 3 + 1] = baseColors[(off + i) * 3 + 1] * dimFactor;
+      currentColors[(off + i) * 3 + 2] = baseColors[(off + i) * 3 + 2] * dimFactor;
+    }
+    off += count;
+  }
+  pointGeometry.attributes.color.needsUpdate = true;
+
+  // Update line colors
+  links.forEach((l, i) => {
+    const sid = typeof l.source === "object" ? l.source.id : l.source;
+    const tid = typeof l.target === "object" ? l.target.id : l.target;
+    const sNode = nodeMap[sid], tNode = nodeMap[tid];
+
+    let dimFactor = 1.0;
+    if (!isNodeVisible(sNode) || !isNodeVisible(tNode)) {
+      dimFactor = 0.05;
+    } else if (connected) {
+      dimFactor = (sid === selectedNode.id || tid === selectedNode.id) ? 2.5 : 0.08;
+    }
+
+    for (let e = 0; e < 2; e++) {
+      lineColors[(i * 2 + e) * 3]     = Math.min(1, lineBaseColors[(i * 2 + e) * 3] * dimFactor);
+      lineColors[(i * 2 + e) * 3 + 1] = Math.min(1, lineBaseColors[(i * 2 + e) * 3 + 1] * dimFactor);
+      lineColors[(i * 2 + e) * 3 + 2] = Math.min(1, lineBaseColors[(i * 2 + e) * 3 + 2] * dimFactor);
+    }
+  });
+  lineGeometry.attributes.color.needsUpdate = true;
+}
+
+// ============================================================
+// TOOLTIP
+// ============================================================
+const tooltipEl = document.getElementById("tooltip");
+let hoveredNode = null;
+
+function showTooltip(node, screenX, screenY) {
+  let html = `<div class="tt-name">${node.name}</div>`;
+  html += `<div class="tt-type">${typeLabels[node.type] || node.type}</div>`;
+  if (node.description) html += `<div class="tt-desc">${node.description}</div>`;
+  if (node.depth) html += `<div class="tt-depth">\u6df1\u5ea6\uff1a${node.depth}</div>`;
+  if (node.nodeRole) html += `<div class="tt-role">\u89d2\u8272\uff1a${roleLabels[node.nodeRole] || node.nodeRole}</div>`;
+  if (node.userInsight) html += `<div class="tt-insight">${node.userInsight}</div>`;
+  if (node.outputStatus) html += `<div class="tt-status">\u72b6\u6001\uff1a${statusLabels[node.outputStatus] || node.outputStatus}</div>`;
+  const readingLabels = { in_progress: "\u5728\u8bfb", completed: "\u5df2\u8bfb\u5b8c", paused: "\u6682\u505c", abandoned: "\u5df2\u653e\u5f03" };
+  if (node.readingStatus) html += `<div class="tt-status">\u9605\u8bfb\uff1a${readingLabels[node.readingStatus] || node.readingStatus}</div>`;
+  tooltipEl.innerHTML = html;
+  tooltipEl.style.opacity = "1";
+  tooltipEl.style.left = (screenX + 16) + "px";
+  tooltipEl.style.top = (screenY - 10) + "px";
+}
+
+function hideTooltip() {
+  tooltipEl.style.opacity = "0";
+}
+
+// ============================================================
+// DETAIL PANEL
+// ============================================================
+const detailPanel = document.getElementById("detail-panel");
+const dpName = document.getElementById("dp-name");
+const dpContent = document.getElementById("dp-content");
+const dpClose = document.getElementById("dp-close");
+const titleEl = document.getElementById("title");
+
+dpClose.addEventListener("click", () => {
+  selectedNode = null;
+  updateDetailPanel();
+  needsVisualUpdate = true;
+});
+
+function updateDetailPanel() {
+  if (!selectedNode) {
+    detailPanel.classList.remove("visible");
+    titleEl.classList.remove("hidden");
+    return;
+  }
+  const d = selectedNode;
+  dpName.textContent = d.name;
+  titleEl.classList.add("hidden");
+
+  let html = `<div class="dp-badge">${typeLabels[d.type] || d.type}</div>`;
+  if (d.description) html += `<div class="dp-row"><span class="dp-value">${d.description}</span></div>`;
+  if (d.depth) html += `<div class="dp-row"><span class="dp-label">\u6df1\u5ea6 </span><span class="dp-value depth">${d.depth}</span></div>`;
+  if (d.nodeRole) html += `<div class="dp-row"><span class="dp-label">\u89d2\u8272 </span><span class="dp-value role">${roleLabels[d.nodeRole] || d.nodeRole}</span></div>`;
+  if (d.userInsight) html += `<div class="dp-row"><span class="dp-value insight">${d.userInsight}</span></div>`;
+  if (d.outputStatus) html += `<div class="dp-row"><span class="dp-label">\u72b6\u6001 </span><span class="dp-value status">${statusLabels[d.outputStatus] || d.outputStatus}</span></div>`;
+  const readingLabels = { in_progress: "\u5728\u8bfb", completed: "\u5df2\u8bfb\u5b8c", paused: "\u6682\u505c", abandoned: "\u5df2\u653e\u5f03" };
+  if (d.readingStatus) html += `<div class="dp-row"><span class="dp-label">\u9605\u8bfb </span><span class="dp-value status">${readingLabels[d.readingStatus] || d.readingStatus}</span></div>`;
+
+  const connectedLinks = links.filter(l => {
+    const sid = typeof l.source === "object" ? l.source.id : l.source;
+    const tid = typeof l.target === "object" ? l.target.id : l.target;
+    return sid === d.id || tid === d.id;
+  });
+
+  if (connectedLinks.length > 0) {
+    html += `<hr class="dp-divider"><div class="dp-section-title">\u5173\u8054\u8282\u70b9 (${connectedLinks.length})</div>`;
+    connectedLinks.forEach(l => {
+      const sid = typeof l.source === "object" ? l.source.id : l.source;
+      const tid = typeof l.target === "object" ? l.target.id : l.target;
+      const otherId = sid === d.id ? tid : sid;
+      const other = nodeMap[otherId];
+      if (!other) return;
+      html += `<div class="dp-conn-item" data-node-id="${otherId}">
+        <div class="dp-conn-dot" style="background:${other.color}"></div>
+        <span class="dp-conn-name">${other.name || otherId}</span>
+        <span class="dp-conn-rel">${linkTypeLabels[l.type] || l.type}</span>
+      </div>`;
+    });
+  }
+
+  dpContent.innerHTML = html;
+  detailPanel.classList.add("visible");
+
+  // Click on connected node to navigate
+  dpContent.querySelectorAll(".dp-conn-item").forEach(el => {
+    el.addEventListener("click", () => {
+      const targetId = el.dataset.nodeId;
+      const targetNode = nodeMap[targetId];
+      if (targetNode) {
+        selectedNode = targetNode;
+        updateDetailPanel();
+        needsVisualUpdate = true;
+        // Fly camera toward node
+        flyToNode(targetNode);
+      }
+    });
+  });
+}
+
+function flyToNode(node) {
+  const target = new THREE.Vector3(node.x || 0, node.y || 0, node.z || 0);
+  const camOffset = new THREE.Vector3().subVectors(camera.position, controls.target);
+  camOffset.normalize().multiplyScalar(80);
+
+  const startTarget = controls.target.clone();
+  const startPos = camera.position.clone();
+  const endTarget = target.clone();
+  const endPos = target.clone().add(camOffset);
+
+  let t = 0;
+  function flyStep() {
+    t += 0.04;
+    if (t > 1) t = 1;
+    const ease = t * t * (3 - 2 * t); // smoothstep
+    controls.target.lerpVectors(startTarget, endTarget, ease);
+    camera.position.lerpVectors(startPos, endPos, ease);
+    if (t < 1) requestAnimationFrame(flyStep);
+  }
+  flyStep();
+}
+
+// ============================================================
+// RAYCASTER INTERACTION
+// ============================================================
+let isPointerDown = false;
+let pointerMoved = false;
+
+renderer.domElement.addEventListener("pointerdown", () => {
+  isPointerDown = true;
+  pointerMoved = false;
+});
+
+renderer.domElement.addEventListener("pointermove", (e) => {
+  if (isPointerDown) pointerMoved = true;
+
+  mouse.x = (e.clientX / innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObject(hitboxPoints);
+
+  if (intersects.length > 0) {
+    const idx = intersects[0].index;
+    const node = nodes[idx];
+    if (node && isNodeVisible(node)) {
+      hoveredNode = node;
+      renderer.domElement.style.cursor = "pointer";
+      showTooltip(node, e.clientX, e.clientY);
+
+      // Hover highlight (only if no selection)
+      if (!selectedNode) {
+        const connected = getConnectedSet(node.id);
+        // Temporarily dim non-connected
+        let off = 0;
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          const count = spherePointCounts[i];
+          const factor = (!isNodeVisible(n)) ? 0.03 : (connected.has(n.id) ? 1.0 : 0.12);
+          for (let j = 0; j < count; j++) {
+            currentColors[(off + j) * 3]     = baseColors[(off + j) * 3] * factor;
+            currentColors[(off + j) * 3 + 1] = baseColors[(off + j) * 3 + 1] * factor;
+            currentColors[(off + j) * 3 + 2] = baseColors[(off + j) * 3 + 2] * factor;
+          }
+          off += count;
+        }
+        pointGeometry.attributes.color.needsUpdate = true;
+
+        links.forEach((l, li) => {
+          const sid = typeof l.source === "object" ? l.source.id : l.source;
+          const tid = typeof l.target === "object" ? l.target.id : l.target;
+          const factor = (sid === node.id || tid === node.id) ? 2.5 : 0.08;
+          for (let e = 0; e < 2; e++) {
+            lineColors[(li * 2 + e) * 3]     = Math.min(1, lineBaseColors[(li * 2 + e) * 3] * factor);
+            lineColors[(li * 2 + e) * 3 + 1] = Math.min(1, lineBaseColors[(li * 2 + e) * 3 + 1] * factor);
+            lineColors[(li * 2 + e) * 3 + 2] = Math.min(1, lineBaseColors[(li * 2 + e) * 3 + 2] * factor);
+          }
+        });
+        lineGeometry.attributes.color.needsUpdate = true;
+      }
+      return;
+    }
+  }
+
+  // No hit
+  if (hoveredNode) {
+    hoveredNode = null;
+    renderer.domElement.style.cursor = "default";
+    hideTooltip();
+    if (!selectedNode) needsVisualUpdate = true;
+  }
+});
+
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!pointerMoved) {
+    // Click
+    raycaster.setFromCamera(mouse, camera);
+    const intersects = raycaster.intersectObject(hitboxPoints);
+
+    if (intersects.length > 0) {
+      const idx = intersects[0].index;
+      const node = nodes[idx];
+      if (node && isNodeVisible(node)) {
+        if (selectedNode && selectedNode.id === node.id) {
+          selectedNode = null;
+        } else {
+          selectedNode = node;
+        }
+        updateDetailPanel();
+        needsVisualUpdate = true;
+      }
+    } else {
+      // Click on empty space
+      if (selectedNode) {
+        selectedNode = null;
+        updateDetailPanel();
+        needsVisualUpdate = true;
+      }
+    }
+  }
+  isPointerDown = false;
+});
+
+// ============================================================
+// SEARCH
+// ============================================================
+const searchInput = document.getElementById("search-input");
+const searchClear = document.getElementById("search-clear");
+const searchHint = document.getElementById("search-hint");
+
+function fuzzyMatch(query, text) {
+  if (!text) return false;
+  const q = query.toLowerCase();
+  const t = text.toLowerCase();
+  let qi = 0;
+  for (let ti = 0; ti < t.length && qi < q.length; ti++) {
+    if (t[ti] === q[qi]) qi++;
+  }
+  return qi === q.length;
+}
+
+searchInput.addEventListener("input", () => {
+  const q = searchInput.value.trim();
+  searchClear.style.display = q ? "block" : "none";
+
+  if (!q) {
+    searchMatchSet = null;
+    searchHint.style.opacity = "0";
+    needsVisualUpdate = true;
+    return;
+  }
+
+  searchMatchSet = new Set();
+  nodes.forEach(n => {
+    if (fuzzyMatch(q, n.name) || fuzzyMatch(q, n.description)) {
+      searchMatchSet.add(n.id);
+    }
+  });
+
+  searchHint.textContent = `${searchMatchSet.size} \u4e2a\u5339\u914d`;
+  searchHint.style.opacity = "1";
+
+  // If single match, fly to it
+  if (searchMatchSet.size === 1) {
+    const matchId = [...searchMatchSet][0];
+    const matchNode = nodeMap[matchId];
+    if (matchNode) flyToNode(matchNode);
+  }
+
+  needsVisualUpdate = true;
+});
+
+searchClear.addEventListener("click", () => {
+  searchInput.value = "";
+  searchMatchSet = null;
+  searchClear.style.display = "none";
+  searchHint.style.opacity = "0";
+  needsVisualUpdate = true;
+});
+
+// Ctrl/Cmd+F to focus search
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "f") {
+    e.preventDefault();
+    searchInput.focus();
+  }
+});
+
+// ============================================================
+// RESIZE
+// ============================================================
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  labelRenderer.setSize(innerWidth, innerHeight);
+});
+
+// ============================================================
+// ANIMATION LOOP
+// ============================================================
+function animate() {
+  requestAnimationFrame(animate);
+
+  updatePositions();
+
+  if (needsVisualUpdate) {
+    applyVisualState();
+    needsVisualUpdate = false;
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+
+animate();
+</script>
+</body>
+</html>
