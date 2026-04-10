@@ -396,8 +396,41 @@ document.body.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
+controls.enableZoom = false; // we handle zoom ourselves for mouse-follow behavior
 controls.minDistance = 50;
 controls.maxDistance = 1500;
+
+// Zoom toward mouse position (like Figma/maps)
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const zoomSpeed = 0.03;
+  const delta = e.deltaY > 0 ? 1 : -1; // +1 = zoom out, -1 = zoom in
+
+  // Current distance from camera to target
+  const offset = new THREE.Vector3().subVectors(camera.position, controls.target);
+  const currentDist = offset.length();
+
+  // Clamp zoom
+  const newDist = THREE.MathUtils.clamp(currentDist * (1 + delta * zoomSpeed), controls.minDistance, controls.maxDistance);
+  if (newDist === currentDist) return;
+
+  // Ray from camera through mouse
+  const mouseNDC = new THREE.Vector2(
+    (e.clientX / innerWidth) * 2 - 1,
+    -(e.clientY / innerHeight) * 2 + 1
+  );
+  const ray = new THREE.Vector3(mouseNDC.x, mouseNDC.y, 0.5).unproject(camera).sub(camera.position).normalize();
+
+  // Move target toward the point under mouse when zooming in
+  const factor = 1 - newDist / currentDist; // positive when zooming in
+  const shiftAmount = currentDist * factor * 0.3;
+  controls.target.addScaledVector(ray, shiftAmount);
+
+  // Set new camera distance
+  offset.normalize().multiplyScalar(newDist);
+  camera.position.copy(controls.target).add(offset);
+  controls.update();
+}, { passive: false });
 
 // ============================================================
 // 3D FORCE SIMULATION (self-implemented, no d3 dependency)
@@ -1048,6 +1081,7 @@ renderer.domElement.addEventListener("pointerup", (e) => {
           selectedNode = null;
         } else {
           selectedNode = node;
+          flyToNode(node);
         }
         updateDetailPanel();
         needsVisualUpdate = true;

@@ -7,3 +7,8 @@ inbox/bootstraps/
 ._*
 node_modules/
 tmp/
+
+__pycache__
+
+visualization_3d.html
+visualization.html
