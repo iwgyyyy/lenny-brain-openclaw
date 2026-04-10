@@ -60,6 +60,23 @@
   .filter-item input:not(:checked) + .check-box { opacity: 0.4; }
   .filter-item .dot { width: 8px; height: 8px; min-width: 8px; min-height: 8px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; }
   .filter-item span { flex: 1; }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; }
+  .toggle-row span { color: #c8d0e0; font-size: 12px; }
+  .toggle-switch {
+    position: relative; width: 36px; height: 20px; cursor: pointer; flex-shrink: 0;
+  }
+  .toggle-switch input { display: none; }
+  .toggle-switch .slider {
+    position: absolute; inset: 0; background: rgba(120,140,200,0.2);
+    border-radius: 10px; transition: background 0.2s;
+  }
+  .toggle-switch .slider::after {
+    content: ""; position: absolute; left: 2px; top: 2px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #5a6a8a; transition: all 0.2s;
+  }
+  .toggle-switch input:checked + .slider { background: rgba(59,130,246,0.5); }
+  .toggle-switch input:checked + .slider::after { left: 18px; background: #3b82f6; }
   .search-box {
     position: absolute; top: 20px; left: 260px;
     display: flex; align-items: center; gap: 8px;
@@ -179,6 +196,21 @@
       <div class="section">
         <h4>节点类型</h4>
         <div id="type-filters"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 onclick="togglePanel(this)">显示设置 <span class="toggle">&#9660;</span></h3>
+    <div class="panel-body" style="max-height:200px">
+      <div class="section">
+        <div class="toggle-row">
+          <span>显示名称</span>
+          <label class="toggle-switch">
+            <input type="checkbox" id="toggle-labels" checked>
+            <div class="slider"></div>
+          </label>
+        </div>
       </div>
     </div>
   </div>
@@ -684,6 +716,13 @@ const labelObjects = nodes.map((n, idx) => {
   group.add(label);
   scene.add(group);
   return { group, div };
+});
+
+// Toggle label visibility
+let labelsVisible = true;
+document.getElementById('toggle-labels').addEventListener('change', function() {
+  labelsVisible = this.checked;
+  labelObjects.forEach(lo => { lo.group.visible = labelsVisible; });
 });
 
 // ============================================================
